@@ -1,23 +1,26 @@
 package gigabank.accountmanagement.service;
 
-import java.util.HashSet;
-import java.util.Set;
+import gigabank.accountmanagement.entity.BankAccount;
+import gigabank.accountmanagement.entity.Transaction;
+import gigabank.accountmanagement.entity.TransactionType;
 
-/**
- * Сервис отвечает за управление платежами и переводами
- */
+import java.math.BigDecimal;
+
 public class TransactionService {
 
-    //почему здесь Set, а не List?
-    public static Set<String> transactionCategories = Set.of(
-            "Health", "Beauty", "Education");
+    private final CategoryService categoryService;
 
-    public Set<String> validateCategories (Set<String> categories) {
-        Set<String> result = new HashSet<>();
-        for (String category : categories) {
-            if (transactionCategories.contains(category))
-                result.add(category);
-        }
-        return result;
+    public TransactionService(CategoryService categoryService) {
+        this.categoryService = categoryService;
+    }
+
+    public Transaction createTransaction(BigDecimal amount,
+                                         TransactionType type,
+                                         String category,
+                                         BankAccount source,
+                                         BankAccount target) {
+
+        categoryService.getOrCreateCategory(category);
+        return new Transaction(amount, type, category, source, target);
     }
 }

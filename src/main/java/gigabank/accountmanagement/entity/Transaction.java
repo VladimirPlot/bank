@@ -1,27 +1,41 @@
 package gigabank.accountmanagement.entity;
 
-import lombok.Data;
+import lombok.Getter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
-/**
- * Информация о совершенной банковской транзакции
- */
-@Data
+@Getter
 public class Transaction {
-    private String id;
-    private BigDecimal value;
-    private TransactionType type;
-    private String category;
-    private BankAccount bankAccount;
-    private LocalDateTime createdDate;
+    private final String id;
+    private final BigDecimal amount;
+    private final TransactionType type;
+    private final String category;
+    private final BankAccount sourceAccount;
+    private final BankAccount targetAccount;
+    private final LocalDateTime createdAt;
 
-    public Transaction(String id, BigDecimal value, TransactionType type, String category,  LocalDateTime createdDate) {
-        this.id = id;
-        this.value = value;
+    public Transaction(BigDecimal amount, TransactionType type, String category, BankAccount sourceAccount, BankAccount targetAccount) {
+        this.id = UUID.randomUUID().toString();
+        this.amount = amount;
         this.type = type;
         this.category = category;
-        this.createdDate = createdDate;
+        this.sourceAccount = sourceAccount;
+        this.targetAccount = targetAccount;
+        this.createdAt = LocalDateTime.now();
+    }
+
+    @Override
+    public String toString() {
+        return "Transaction{" +
+                "id='" + id + '\'' +
+                ", amount=" + amount +
+                ", type=" + type +
+                ", category='" + category + '\'' +
+                ", source=" + (sourceAccount != null ? sourceAccount.getAccountNumber() : null) +
+                ", target=" + (targetAccount != null ? targetAccount.getAccountNumber() : null) +
+                ", createdAt=" + createdAt +
+                '}';
     }
 }
