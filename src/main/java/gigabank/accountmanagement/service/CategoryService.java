@@ -5,40 +5,55 @@ import gigabank.accountmanagement.entity.Category;
 import java.util.*;
 
 public class CategoryService {
+
     private final Map<String, Category> categoriesByName = new HashMap<>();
 
-    public List<Category> getCategories() {
-        return categoriesByName.values().stream().toList();
+    public CategoryService(List<String> defaultCategories) {
+        if (defaultCategories != null) {
+            defaultCategories.forEach(this::getOrCreateCategory);
+        }
     }
 
-    //учебный вариант, что бы при создании DEPOSIT/TRANSFER/WITHDRAWAL/PAYMENT категории создавались автоматически
-    public Category getOrCreateCategory(String name) {
+    public CategoryService() {
+        this(List.of(
+                "Пополнения",
+                "Списания",
+                "Переводы",
+                "Продукты",
+                "Такси",
+                "Кафе и рестораны",
+                "Здоровье",
+                "Развлечения"
+        ));
+    }
+
+    private static String key(String name) {
+        return name == null ? null : name.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public void requireValidName(String name) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Название категории не может быть пустым");
+            throw new IllegalArgumentException("Категория не может быть пустой");
         }
-        String categoryName = name.trim().toLowerCase();
-
-        return categoriesByName.computeIfAbsent(categoryName, k -> new Category(name.trim()));
     }
 
-    private static String norm(String s) {
-        return s == null ? null : s.trim().toLowerCase();
+    public String normalize(String name) {
+        requireValidName(name);
+        return name.trim();
     }
 
-    //учебный вариант для работы AnalyticsService.class
-    public boolean checkCategory(String category) {
-        String key = norm(category);
-        return key != null && categoriesByName.containsKey(key);
+    public boolean checkCategory(String name) {
+        String k = key(name);
+        return k != null && categoriesByName.containsKey(k);
     }
 
-    public  boolean checkCategory(Set<String> categories) {
-        if (categories == null || categories.isEmpty()) return false;
-        for (String category : categories) {
-            String key = norm(category);
-            if(key != null && categoriesByName.containsKey(key)) {
-                return true;
-            }
-        }
-        return false;
+    public Category getOrCreateCategory(String name) {
+        requireValidName(name);
+        String k = key(name);
+        return categoriesByName.computeIfAbsent(k, kk -> new Category(normalize(name)));
+    }
+
+    public List<Category> getCategories() {
+        return new ArrayList<>(categoriesByName.values());
     }
 }

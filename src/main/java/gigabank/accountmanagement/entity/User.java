@@ -1,6 +1,7 @@
 package gigabank.accountmanagement.entity;
 
 import lombok.Getter;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Getter
+@Setter
 public class User {
     private final String id;
     private String firstName;
@@ -21,18 +23,5 @@ public class User {
         this.lastName = lastName;
         this.createdAt = LocalDateTime.now();
         this.bankAccounts = new ArrayList<>();
-    }
-
-    public void addAccount(BankAccount bankAccount) {
-        bankAccounts.add(bankAccount);
-    }
-
-    public BankAccount getBankAccountByName(String accountNumber) {
-        for (BankAccount account : bankAccounts) {
-            if(accountNumber.equalsIgnoreCase(account.getAccountNumber())) {
-                return account;
-            }
-        }
-        return null;
     }
 }

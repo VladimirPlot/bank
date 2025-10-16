@@ -12,18 +12,16 @@ public class Transaction {
     private final BigDecimal amount;
     private final TransactionType type;
     private final String category;
-    private final BankAccount sourceAccount;
-    private final BankAccount targetAccount;
+    private final BankAccount bankAccount;
     private final LocalDateTime createdAt;
 
-    public Transaction(BigDecimal amount, TransactionType type, String category, BankAccount sourceAccount, BankAccount targetAccount) {
+    public Transaction(BigDecimal amount, TransactionType type, String category, BankAccount bankAccount, LocalDateTime createdAt) {
         this.id = UUID.randomUUID().toString();
         this.amount = amount;
         this.type = type;
         this.category = category;
-        this.sourceAccount = sourceAccount;
-        this.targetAccount = targetAccount;
-        this.createdAt = LocalDateTime.now();
+        this.bankAccount = bankAccount;
+        this.createdAt = createdAt;
     }
 
     @Override
@@ -33,8 +31,7 @@ public class Transaction {
                 ", amount=" + amount +
                 ", type=" + type +
                 ", category='" + category + '\'' +
-                ", source=" + (sourceAccount != null ? sourceAccount.getAccountNumber() : null) +
-                ", target=" + (targetAccount != null ? targetAccount.getAccountNumber() : null) +
+                ", bankAccount=" + (bankAccount != null ? bankAccount.getAccountNumber() : null) +
                 ", createdAt=" + createdAt +
                 '}';
     }

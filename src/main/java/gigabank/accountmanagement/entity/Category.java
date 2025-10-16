@@ -7,7 +7,7 @@ import lombok.ToString;
 import java.util.UUID;
 
 @Getter
-@EqualsAndHashCode(exclude = "id")
+@EqualsAndHashCode(of = "id")
 @ToString
 public class Category {
     private final String id;

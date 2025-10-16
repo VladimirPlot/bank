@@ -16,11 +16,6 @@ public class AnalyticsService {
     }
 
     //Вывод суммы потраченных средств на категорию X за последний месяц со счета Y
-    //**Описание**: Метод возвращает сумму потраченных средств на указанную категорию за последний месяц.
-    //**Условия**:
-    //- Учитываются только транзакции типа `PAYMENT`.
-    //- Если категория не существует или счет равен `null`, метод возвращает `BigDecimal.ZERO`.
-    //- Транзакции старше одного месяца от текущей даты не учитываются.
     public BigDecimal getMonthlySpendingByCategory(BankAccount bankAccount, String category) {
         if (bankAccount == null || !categoryService.checkCategory(category)) {
             return BigDecimal.ZERO;
@@ -28,77 +23,73 @@ public class AnalyticsService {
         LocalDateTime monthAgo = LocalDateTime.now().minusMonths(1);
 
         return bankAccount.getTransactions().stream()
-                .filter(t -> t.getType() == TransactionType.PAYMENT)
-                .filter(t -> t.getCategory().equalsIgnoreCase(category))
-                .filter(t -> t.getCreatedAt().isAfter(monthAgo))
-                .map(Transaction::getAmount)
+                .filter(transaction -> transaction.getType() == TransactionType.PAYMENT)
+                .filter(transaction -> transaction.getCategory().equalsIgnoreCase(category))
+                .filter(transaction -> transaction.getCreatedAt().isAfter(monthAgo))
+                .map(transaction -> transaction.getAmount().abs())
                 .reduce(BigDecimal::add)
                 .orElse(BigDecimal.ZERO);
     }
 
     //Вывод информации о том, сколько было потрачено средств на N категорий за последний месяц со всех счетов
-    //Описание**: Метод возвращает `Map`, где ключом является категория, а значением — сумма потраченных средств за последний месяц.
-    // - **Условия**:
-    // - Учитываются только транзакции типа `PAYMENT`.
-    // - Если пользователь равен `null` или категории не существуют, метод возвращает пустую `Map`.
     public Map<String, BigDecimal> getMonthlySpendingByCategories(User user, Set<String> categories) {
-        if (user == null || !categoryService.checkCategory(categories)) {
+        if (user == null || categories == null || categories.isEmpty()) {
             return Map.of();
         }
 
-        Set<String> checkedCategories = categories.stream()
+        Set<String> existing = categories.stream()
                 .filter(Objects::nonNull)
-                .map(c -> c.trim().toLowerCase())
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .filter(categoryService::checkCategory)
+                .map(s -> s.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
 
+        if (existing.isEmpty()) {
+            return Map.of();
+        }
+
         LocalDateTime monthAgo = LocalDateTime.now().minusMonths(1);
-        
+
         return user.getBankAccounts().stream()
                 .flatMap(account -> account.getTransactions().stream())
-                .filter(t -> t.getType() == TransactionType.PAYMENT)
-                .filter(t -> t.getCategory() != null)
-                .filter(t -> checkedCategories.contains(t.getCategory().trim().toLowerCase()))
-                .filter(t -> t.getCreatedAt().isAfter(monthAgo))
+                .filter(transaction -> transaction.getType() == TransactionType.PAYMENT)
+                .filter(transaction -> existing.contains(transaction.getCategory().trim().toLowerCase(Locale.ROOT)))
+                .filter(transaction -> transaction.getCreatedAt().isAfter(monthAgo))
                 .collect(Collectors.groupingBy(
-                        t -> t.getCategory().trim(), // группируем по "чистому" названию
-                        Collectors.reducing(BigDecimal.ZERO, Transaction::getAmount, BigDecimal::add)
+                        transaction -> transaction.getCategory().trim(),
+                        Collectors.reducing(
+                                BigDecimal.ZERO, t -> t.getAmount().abs(), BigDecimal::add)
                 ));
     }
 
     //Вывод истории операций по всем счетам и по всем категориям от наибольшей к наименьшей
-    // **Описание** : Метод возвращает `LinkedHashMap`, где ключом является категория, а значением — список транзакций, отсортированных по сумме от наибольшей к наименьшей.
-    // - **Условия**:
-    // - Учитываются только транзакции типа `PAYMENT`.
-    // - Если пользователь равен `null`, метод возвращает пустую `TreeMap`.
     public LinkedHashMap<String, List<Transaction>> getTransactionHistorySortedByAmount(User user) {
-        if(user == null) {
+        if (user == null) {
+            return new LinkedHashMap<>();
+        }
+        if (user.getBankAccounts().isEmpty()) {
             return new LinkedHashMap<>();
         }
 
-        LinkedHashMap<String, List<Transaction>> result = user.getBankAccounts().stream()
+        return user.getBankAccounts().stream()
                 .flatMap(account -> account.getTransactions().stream())
                 .filter(transaction -> transaction.getType() == TransactionType.PAYMENT)
                 .collect(Collectors.groupingBy(
-                        k -> k.getCategory().trim(),
+                        transaction -> transaction.getCategory().trim(),
                         LinkedHashMap::new,
                         Collectors.collectingAndThen(
                                 Collectors.toList(),
                                 list -> list.stream()
-                                        .sorted(Comparator.comparing(Transaction::getAmount).reversed())
+                                        .sorted(Comparator.comparing((Transaction tr) -> tr.getAmount().abs()).reversed())
                                         .toList()
                         )
                 ));
-
-        return result;
     }
 
     //Вывод последних N транзакций пользователя
-    //- **Описание**: Метод возвращает последние N транзакций пользователя.
-    //- **Условия**:
-    //    - Если транзакций меньше `N`, возвращается их фактическое количество.
-    //    - Если транзакций нет или пользователь равен `null`, метод возвращает пустой список.
     public List<Transaction> getLastNTransactions(User user, int n) {
-        if(user == null || n <= 0) {
+        if (user == null || n <= 0) {
             return List.of();
         }
 
@@ -110,21 +101,18 @@ public class AnalyticsService {
     }
 
     //Вывод топ-N самых больших платежных транзакций пользователя
-    //- **Описание** : Метод возвращает `PriorityQueue`, содержащую топ-`N` самых больших транзакций.
-    //- **Условия**:
-    //    - Учитываются только транзакции типа `PAYMENT`.
-    //    - Если транзакций меньше `N`, возвращаются все доступные.
-    //    - Если транзакций нет или пользователь равен `null`, метод возвращает пустую очередь.
-    //PriorityQueue только в качестве учебного варианта, в данном случае мало уместна и неэффективна
     public PriorityQueue<Transaction> getTopNLargestTransactions(User user, int n) {
-        if(user == null || n <= 0) {
-            return new PriorityQueue<>();
+        Comparator<Transaction> byAbsDesc =
+                Comparator.comparing((Transaction tr) -> tr.getAmount().abs()).reversed();
+        if (user == null || n <= 0) {
+            return new PriorityQueue<>(byAbsDesc);
         }
+
         return user.getBankAccounts().stream()
-                        .flatMap(account -> account.getTransactions().stream())
-                        .filter(t -> t.getType() == TransactionType.PAYMENT)
-                        .sorted(Comparator.comparing(Transaction::getAmount).reversed())
-                        .limit(n)
-                        .collect(Collectors.toCollection(() -> new PriorityQueue<>(Comparator.comparing(Transaction::getAmount).reversed())));
+                .flatMap(account -> account.getTransactions().stream())
+                .filter(transaction -> transaction.getType() == TransactionType.PAYMENT)
+                .sorted(byAbsDesc)
+                .limit(n)
+                .collect(Collectors.toCollection(() -> new PriorityQueue<>(byAbsDesc)));
     }
 }

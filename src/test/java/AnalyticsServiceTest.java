@@ -5,16 +5,15 @@ import gigabank.accountmanagement.entity.User;
 import gigabank.accountmanagement.service.AnalyticsService;
 import gigabank.accountmanagement.service.CategoryService;
 import gigabank.accountmanagement.service.TransactionService;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AnalyticsServiceTest {
 
@@ -26,7 +25,7 @@ public class AnalyticsServiceTest {
     private BankAccount bankAccount;
     private BankAccount bankAccount1;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         categoryService = new CategoryService();
         transactionService = new TransactionService(categoryService);
@@ -35,49 +34,32 @@ public class AnalyticsServiceTest {
         user = new User("Гоша", "Куценко");
         bankAccount = new BankAccount(user, "1111");
         bankAccount1 = new BankAccount(user, "2222");
-        user.addAccount(bankAccount);
-        user.addAccount(bankAccount1);
+        user.getBankAccounts().add(bankAccount);
+        user.getBankAccounts().add(bankAccount1);
     }
 
-    // ---------- ДОП МЕТОДЫ + РЕФЛЕКСИЯ ЧТО БЫ ВЫСТАВЛЯТЬ РАЗНЫЕ ДАТЫ ТРАНЗАКЦИЙ ----------
-
-    //создание транзакции с типом PAYMENT
-    private Transaction addPayment(BankAccount source, double amount, String category, LocalDateTime createdAt) {
+    private Transaction addPayment(BankAccount account, double amount, String category, LocalDateTime createdAt) {
         Transaction transaction = transactionService.createTransaction(
-                BigDecimal.valueOf(amount).setScale(2),
+                BigDecimal.valueOf(amount).setScale(2).negate(),
                 TransactionType.PAYMENT,
                 category,
-                source,
-                null
+                account,
+                createdAt
         );
-        // проставим произвольную дату через reflection
-        setFinalField(transaction, "createdAt", createdAt);
-        source.addTransaction(transaction);
+        account.getTransactions().add(transaction);
         return transaction;
     }
 
-    //создание транзакции с типом DEPOSIT
-    private Transaction addDeposit(BankAccount target, double amount, LocalDateTime createdAt) {
+    private Transaction addDeposit(BankAccount account, double amount, LocalDateTime createdAt) {
         Transaction transaction = transactionService.createTransaction(
                 BigDecimal.valueOf(amount).setScale(2),
                 TransactionType.DEPOSIT,
                 "Пополнения",
-                null,
-                target
+                account,
+                createdAt
         );
-        setFinalField(transaction, "createdAt", createdAt);
-        target.addTransaction(transaction);
+        account.getTransactions().add(transaction);
         return transaction;
-    }
-
-    private static void setFinalField(Object obj, String fieldName, Object value) {
-        try {
-            Field field = obj.getClass().getDeclaredField(fieldName);
-            field.setAccessible(true);
-            field.set(obj, value);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     @Test
@@ -89,15 +71,12 @@ public class AnalyticsServiceTest {
     @Test
     public void getMonthlySpendingByCategory_returnsZero_ifCategoryNotExists() {
         addPayment(bankAccount, 10, "Здоровье", LocalDateTime.now().minusDays(3));
-        BigDecimal sum = analyticsService.getMonthlySpendingByCategory(bankAccount, "Продукты");
+        BigDecimal sum = analyticsService.getMonthlySpendingByCategory(bankAccount, "Несуществующая");
         assertEquals(BigDecimal.ZERO, sum);
     }
 
     @Test
     public void getMonthlySpendingByCategoryShouldBeCorrect() {
-
-        categoryService.getOrCreateCategory("Здоровье");
-
         // за последний месяц
         addPayment(bankAccount, 10.00, "Здоровье", LocalDateTime.now().minusDays(5));
         addPayment(bankAccount, 5.25, "Здоровье", LocalDateTime.now().minusDays(1));
@@ -112,7 +91,7 @@ public class AnalyticsServiceTest {
         addDeposit(bankAccount, 50.00, LocalDateTime.now().minusDays(3));
 
         BigDecimal result = analyticsService.getMonthlySpendingByCategory(bankAccount, "Здоровье");
-        assertEquals(new BigDecimal("15.25"), result);
+        assertEquals(new BigDecimal("15.25"), result); // считаем по модулю, метод уже берёт abs()
     }
 
     @Test
@@ -133,8 +112,8 @@ public class AnalyticsServiceTest {
     public void getMonthlySpendingByCategoriesShouldBeCorrect() {
         // создаём платежи в двух категориях
         addPayment(bankAccount, 10.00, "Здоровье", LocalDateTime.now().minusDays(5));
-        addPayment(bankAccount1, 5.00,  "Здоровье", LocalDateTime.now().minusDays(1));
-        addPayment(bankAccount, 7.50,  "Такси",     LocalDateTime.now().minusDays(3));
+        addPayment(bankAccount1, 5.00, "Здоровье", LocalDateTime.now().minusDays(1));
+        addPayment(bankAccount, 7.50, "Такси", LocalDateTime.now().minusDays(3));
 
         // старше месяца — не учитывается
         addPayment(bankAccount1, 100.00, "Здоровье", LocalDateTime.now().minusMonths(2));
@@ -149,7 +128,7 @@ public class AnalyticsServiceTest {
 
         assertEquals(2, result.size());
         assertEquals(new BigDecimal("15.00"), result.get("Здоровье"));
-        assertEquals(new BigDecimal("7.50"),  result.get("Такси"));
+        assertEquals(new BigDecimal("7.50"), result.get("Такси"));
     }
 
     @Test
@@ -162,7 +141,7 @@ public class AnalyticsServiceTest {
     public void getTransactionHistorySortedByAmountShouldBeCorrect() {
         addPayment(bankAccount, 10.00, "Продукты", LocalDateTime.now().minusDays(1));
         addPayment(bankAccount, 25.00, "Продукты", LocalDateTime.now().minusDays(2));
-        addPayment(bankAccount1, 5.00,  "Такси", LocalDateTime.now().minusDays(3));
+        addPayment(bankAccount1, 5.00, "Такси", LocalDateTime.now().minusDays(3));
         addDeposit(bankAccount, 500.00, LocalDateTime.now().minusDays(4)); // игнорируется
 
         LinkedHashMap<String, List<Transaction>> result = analyticsService.getTransactionHistorySortedByAmount(user);
@@ -172,13 +151,13 @@ public class AnalyticsServiceTest {
 
         List<Transaction> food = result.get("Продукты");
         assertEquals(2, food.size());
-        // порядок по убыванию BigDecimal
-        assertEquals(new BigDecimal("25.00"), food.get(0).getAmount());
-        assertEquals(new BigDecimal("10.00"), food.get(1).getAmount());
+        // порядок по убыванию величины траты (по модулю), сами суммы отрицательные
+        assertEquals(new BigDecimal("25.00"), food.get(0).getAmount().abs());
+        assertEquals(new BigDecimal("10.00"), food.get(1).getAmount().abs());
 
         List<Transaction> taxi = result.get("Такси");
         assertEquals(1, taxi.size());
-        assertEquals(new BigDecimal("5.00"), taxi.get(0).getAmount());
+        assertEquals(new BigDecimal("5.00"), taxi.get(0).getAmount().abs());
     }
 
     @Test
@@ -190,16 +169,15 @@ public class AnalyticsServiceTest {
 
     @Test
     public void getLastNTransactionsShouldBeCorrect() {
-        // создаём даты
         LocalDateTime t1 = LocalDateTime.now().minusDays(5);
         LocalDateTime t2 = LocalDateTime.now().minusDays(3);
         LocalDateTime t3 = LocalDateTime.now().minusDays(2);
         LocalDateTime t4 = LocalDateTime.now().minusDays(1);
 
-        addPayment(bankAccount, 10.00, "A", t1);
-        addPayment(bankAccount1, 20.00, "B", t2);
-        addPayment(bankAccount, 30.00, "C", t3);
-        addPayment(bankAccount1, 40.00, "D", t4);
+        addPayment(bankAccount, 10.00, "Продукты", t1);
+        addPayment(bankAccount1, 20.00, "Такси", t2);
+        addPayment(bankAccount, 30.00, "Кафе и рестораны", t3);
+        addPayment(bankAccount1, 40.00, "Здоровье", t4);
 
         List<Transaction> last2 = analyticsService.getLastNTransactions(user, 2);
         assertEquals(2, last2.size());
@@ -215,18 +193,19 @@ public class AnalyticsServiceTest {
 
     @Test
     public void getTopNLargestTransactionsShouldBeCorrect() {
-        addPayment(bankAccount, 5.00,  "X", LocalDateTime.now().minusDays(1));
-        addPayment(bankAccount, 12.00, "X", LocalDateTime.now().minusDays(2));
-        addPayment(bankAccount1, 7.00,  "Y", LocalDateTime.now().minusDays(3));
-        addPayment(bankAccount1, 20.00, "Y", LocalDateTime.now().minusDays(4));
+        addPayment(bankAccount, 5.00, "Продукты", LocalDateTime.now().minusDays(1));
+        addPayment(bankAccount, 12.00, "Здоровье", LocalDateTime.now().minusDays(2));
+        addPayment(bankAccount1, 7.00, "Такси", LocalDateTime.now().minusDays(3));
+        addPayment(bankAccount1, 20.00, "Кафе и рестораны", LocalDateTime.now().minusDays(4));
         // не PAYMENT
         addDeposit(bankAccount1, 100.00, LocalDateTime.now().minusDays(1));
 
         PriorityQueue<Transaction> pq = analyticsService.getTopNLargestTransactions(user, 3);
 
         assertEquals(3, pq.size());
-        assertEquals(new BigDecimal("20.00"), pq.poll().getAmount());
-        assertEquals(new BigDecimal("12.00"), pq.poll().getAmount());
-        assertEquals(new BigDecimal("7.00"),  pq.poll().getAmount());
+        // очередь по убыванию
+        assertEquals(new BigDecimal("20.00"), pq.poll().getAmount().abs());
+        assertEquals(new BigDecimal("12.00"), pq.poll().getAmount().abs());
+        assertEquals(new BigDecimal("7.00"), pq.poll().getAmount().abs());
     }
 }

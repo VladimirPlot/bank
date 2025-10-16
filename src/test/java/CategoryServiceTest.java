@@ -1,25 +1,37 @@
 import gigabank.accountmanagement.service.CategoryService;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 public class CategoryServiceTest {
-    CategoryService categoryService = new CategoryService();
+    private CategoryService categoryService;
 
-    @Test
-    public void categoryShouldBeCreated() {
-        categoryService.getOrCreateCategory("Развлечения");
-        Assert.assertEquals("Развлечения", categoryService.getOrCreateCategory("Развлечения").getName());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void exceptionWhenCreatingAnEmptyCategory() {
-        categoryService.getOrCreateCategory("");
+    @BeforeEach
+    void setUp() {
+        categoryService = new CategoryService();
     }
 
     @Test
-    public void checkingExistenceCategory() {
-        categoryService.getOrCreateCategory("Развлечения");
+    void categoryShouldBeCreated() {
+        var c = categoryService.getOrCreateCategory("  Спорт  ");
+        assertEquals("Спорт", c.getName());
+        assertTrue(categoryService.checkCategory("спорт"));
+    }
+
+    @Test
+    void exceptionWhenCreatingAnEmptyCategory() {
+        assertThrows(IllegalArgumentException.class, () -> categoryService.getOrCreateCategory(""));
+        assertThrows(IllegalArgumentException.class, () -> categoryService.getOrCreateCategory(null));
+    }
+
+    @Test
+    void checkingExistenceCategory() {
+        assertTrue(categoryService.checkCategory("Развлечения"));
+        assertTrue(categoryService.checkCategory("Здоровье"));
+        int before = categoryService.getCategories().size();
         categoryService.getOrCreateCategory("Здоровье");
-        Assert.assertEquals(2, categoryService.getCategories().size());
+        int after = categoryService.getCategories().size();
+        assertEquals(before, after);
     }
 }

@@ -1,6 +1,7 @@
 package gigabank.accountmanagement.entity;
 
 import lombok.Getter;
+import lombok.Setter;
 import lombok.ToString;
 
 import java.math.BigDecimal;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Getter
+@Setter
 @ToString
 public class BankAccount {
     private final String id;
@@ -23,21 +25,5 @@ public class BankAccount {
         this.balance = BigDecimal.ZERO.setScale(2);
         this.owner = owner;
         this.transactions = new ArrayList<>();
-    }
-
-    public void deposit(BigDecimal amount) {
-        balance = balance.add(amount);
-    }
-
-    public void withdraw(BigDecimal amount) {
-        balance = balance.subtract(amount);
-    }
-
-    public void addTransaction(Transaction transaction) {
-        transactions.add(transaction);
-    }
-
-    public boolean isEnoughBalance(BigDecimal amount) {
-        return balance.compareTo(amount) >= 0;
     }
 }

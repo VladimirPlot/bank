@@ -5,6 +5,7 @@ import gigabank.accountmanagement.entity.Transaction;
 import gigabank.accountmanagement.entity.TransactionType;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 public class TransactionService {
 
@@ -17,10 +18,13 @@ public class TransactionService {
     public Transaction createTransaction(BigDecimal amount,
                                          TransactionType type,
                                          String category,
-                                         BankAccount source,
-                                         BankAccount target) {
+                                         BankAccount bankAccount,
+                                         LocalDateTime localDateTime) {
 
-        categoryService.getOrCreateCategory(category);
-        return new Transaction(amount, type, category, source, target);
+        categoryService.requireValidName(category);
+        if (type == TransactionType.PAYMENT && !categoryService.checkCategory(category)) {
+            throw new IllegalArgumentException("Неизвестная категория: " + category);
+        }
+        return new Transaction(amount, type, category, bankAccount, localDateTime);
     }
 }
