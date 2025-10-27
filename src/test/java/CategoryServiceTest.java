@@ -1,4 +1,4 @@
-import gigabank.accountmanagement.service.CategoryService;
+import gigabank.accountmanagement.service.category.CategoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
