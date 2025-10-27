@@ -5,9 +5,6 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 
-/**
- * Возврат по транзакции
- */
 @Data
 @AllArgsConstructor
 public class Refund {

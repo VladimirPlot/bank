@@ -2,16 +2,13 @@ import gigabank.accountmanagement.entity.BankAccount;
 import gigabank.accountmanagement.entity.Transaction;
 import gigabank.accountmanagement.entity.TransactionType;
 import gigabank.accountmanagement.entity.User;
-import gigabank.accountmanagement.service.AnalyticsService;
-import gigabank.accountmanagement.service.TransactionService;
+import gigabank.accountmanagement.service.transaction.TransactionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -21,92 +18,166 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TransactionServiceTest {
-    private TransactionService transactionService = new TransactionService();
+
+    private TransactionService transactionService;
     private User user;
-    private BankAccount bankAccount1;
-    private BankAccount bankAccount2;
+    private BankAccount firstAccount;
+    private BankAccount secondAccount;
 
     @BeforeEach
     public void setUp() {
         transactionService = new TransactionService();
-        user = new User();
-        bankAccount1 = new BankAccount();
-        bankAccount2 = new BankAccount();
 
-        bankAccount1.getTransactions().add(new Transaction("1", new BigDecimal("100.00"), TransactionType.PAYMENT, "Category1", LocalDateTime.now()));
-        bankAccount1.getTransactions().add(new Transaction("2", new BigDecimal("50.00"), TransactionType.PAYMENT, "Category2", LocalDateTime.now().minusDays(10)));
-        bankAccount2.getTransactions().add(new Transaction("3", new BigDecimal("200.00"), TransactionType.PAYMENT, "Category1", LocalDateTime.now().minusMonths(1)));
-        bankAccount2.getTransactions().add(new Transaction("4", new BigDecimal("150.00"), TransactionType.PAYMENT, "Category3", LocalDateTime.now().minusDays(5)));
+        user = new User(
+                "Геннадий",
+                null,
+                "Букин",
+                null,
+                "gena@example.com",
+                "+79990000000"
+        );
+        firstAccount = new BankAccount(user, "1111");
+        secondAccount = new BankAccount(user, "2222");
+        user.getBankAccounts().add(firstAccount);
+        user.getBankAccounts().add(secondAccount);
 
-        user.getBankAccounts().add(bankAccount1);
-        user.getBankAccounts().add(bankAccount2);
+        addCardPayment(firstAccount, "100.00", "Такси", LocalDateTime.now());
+        addCardPayment(firstAccount, "50.00", "Здоровье", LocalDateTime.now().minusDays(10));
+        addWalletPayment(secondAccount, "200.00", "Такси", LocalDateTime.now().minusMonths(1));
+        addWalletPayment(secondAccount, "150.00", "Продукты", LocalDateTime.now().minusDays(5));
+    }
+
+    private Transaction addCardPayment(BankAccount account, String amount,
+                                       String category, LocalDateTime createdAt) {
+        Map<String, String> details = new HashMap<>();
+        details.put("category", category);
+        details.put("cardNumber", "1111");
+        details.put("merchantName", "DemoShop");
+        details.put("merchantCategoryCode", "5999");
+        Transaction tx = transactionService.createTransaction(
+                new BigDecimal(amount),
+                TransactionType.PAYMENT_BY_CARD,
+                account,
+                createdAt,
+                details
+        );
+        account.getTransactions().add(tx);
+        return tx;
+    }
+
+    private Transaction addWalletPayment(BankAccount account, String amount,
+                                         String category, LocalDateTime createdAt) {
+        Map<String, String> details = new HashMap<>();
+        details.put("category", category);
+        details.put("digitalWalletId", "WALLET-123");
+        details.put("merchantName", "DemoService");
+        Transaction tx = transactionService.createTransaction(
+                new BigDecimal(amount),
+                TransactionType.PAYMENT_BY_WALLET,
+                account,
+                createdAt,
+                details
+        );
+        account.getTransactions().add(tx);
+        return tx;
     }
 
     @Test
-    public void testFilterTransactions() {
-        Predicate<Transaction> isPayment = transaction -> TransactionType.PAYMENT.equals(transaction.getType());
-        List<Transaction> result = transactionService.filterTransactions(user, isPayment);
-        assertEquals(4, result.size());
+    public void filterTransactions_filtersByPaymentTypes() {
+        Predicate<Transaction> isPayment =
+                transaction -> transaction.getType() == TransactionType.PAYMENT_BY_CARD
+                        || transaction.getType() == TransactionType.PAYMENT_BY_WALLET;
 
-        Predicate<Transaction> isLargePayment = transaction -> transaction.getValue().compareTo(new BigDecimal("100.00")) > 0;
-        result = transactionService.filterTransactions(user, isLargePayment);
-        assertEquals(2, result.size());
+        List<Transaction> filtered = transactionService.filterTransactions(user, isPayment);
+        assertEquals(4, filtered.size());
+
+        Predicate<Transaction> isLargePayment =
+                transaction -> transaction.getAmount().abs().compareTo(new BigDecimal("100.00")) > 0;
+
+        List<Transaction> large = transactionService.filterTransactions(user, isLargePayment);
+        assertEquals(2, large.size());
     }
 
     @Test
-    public void testFilterTransactions_nullUser() {
-        Predicate<Transaction> isPayment = transaction -> TransactionType.PAYMENT.equals(transaction.getType());
-        List<Transaction> result = transactionService.filterTransactions(null, isPayment);
+    public void filterTransactions_returnsEmpty_onNullUser() {
+        Predicate<Transaction> isPayment =
+                transaction -> transaction.getType() == TransactionType.PAYMENT_BY_CARD
+                        || transaction.getType() == TransactionType.PAYMENT_BY_WALLET;
+
+        List<Transaction> filtered = transactionService.filterTransactions(null, isPayment);
+        assertTrue(filtered.isEmpty());
+    }
+
+    @Test
+    public void transformTransactions_mapsToStringAmountsAbs() {
+        Function<Transaction, String> toAmountStringAbs =
+                transaction -> transaction.getAmount().abs().toString();
+
+        List<String> stringAmounts = transactionService.transformTransactions(user, toAmountStringAbs);
+        assertEquals(4, stringAmounts.size());
+        assertTrue(stringAmounts.contains("100.00"));
+        assertTrue(stringAmounts.contains("50.00"));
+        assertTrue(stringAmounts.contains("200.00"));
+        assertTrue(stringAmounts.contains("150.00"));
+    }
+
+    @Test
+    public void transformTransactions_returnsEmpty_onNullUser() {
+        Function<Transaction, String> toReadable =
+                transaction -> transaction.getId() + ": " + transaction.getAmount().abs();
+        List<String> result = transactionService.transformTransactions(null, toReadable);
         assertTrue(result.isEmpty());
     }
 
     @Test
-    public void testTransformTransactions() {
-        Function<Transaction, String> transactionToString = transaction -> transaction.getId() + ": " + transaction.getValue();
-        List<String> result = transactionService.transformTransactions(user, transactionToString);
-        assertEquals(4, result.size());
-        assertTrue(result.contains("1: 100.00"));
-        assertTrue(result.contains("2: 50.00"));
-        assertTrue(result.contains("3: 200.00"));
-        assertTrue(result.contains("4: 150.00"));
-    }
-
-    @Test
-    public void testTransformTransactions_nullUser() {
-        Function<Transaction, String> transactionToString = transaction -> transaction.getId() + ": " + transaction.getValue();
-        List<String> result = transactionService.transformTransactions(null, transactionToString);
-        assertTrue(result.isEmpty());
-    }
-
-    @Test
-    public void testProcessTransactions() {
+    public void processTransactions_appliesConsumer() {
         List<String> processedIds = new ArrayList<>();
-        Consumer<Transaction> collectTransactionIds = transaction -> processedIds.add(transaction.getId());
-        transactionService.processTransactions(user, collectTransactionIds);
+        Consumer<Transaction> collectIds = transaction -> processedIds.add(transaction.getId());
+        transactionService.processTransactions(user, collectIds);
         assertEquals(4, processedIds.size());
-        assertTrue(processedIds.contains("1"));
-        assertTrue(processedIds.contains("2"));
-        assertTrue(processedIds.contains("3"));
-        assertTrue(processedIds.contains("4"));
     }
 
     @Test
-    public void testProcessTransactions_nullUser() {
+    public void processTransactions_doesNothing_onNullUser() {
         List<String> processedIds = new ArrayList<>();
-        Consumer<Transaction> collectTransactionIds = transaction -> processedIds.add(transaction.getId());
-        transactionService.processTransactions(null, collectTransactionIds);
+        Consumer<Transaction> collectIds = transaction -> processedIds.add(transaction.getId());
+        transactionService.processTransactions(null, collectIds);
         assertTrue(processedIds.isEmpty());
     }
 
     @Test
-    public void testCreateTransactionList() {
-        Supplier<List<Transaction>> transactionSupplier = () -> Arrays.asList(
-                new Transaction("5", new BigDecimal("300.00"), TransactionType.PAYMENT, "Category1", LocalDateTime.now()),
-                new Transaction("6", new BigDecimal("400.00"), TransactionType.PAYMENT, "Category2", LocalDateTime.now())
-        );
-        List<Transaction> result = transactionService.createTransactionList(transactionSupplier);
-        assertEquals(2, result.size());
-        assertEquals("5", result.get(0).getId());
-        assertEquals("6", result.get(1).getId());
+    public void createTransactionList_usesSupplier() {
+        Supplier<List<Transaction>> supplier = () -> {
+            Map<String, String> details1 = Map.of(
+                    "category", "Категория1",
+                    "cardNumber", "2222",
+                    "merchantName", "Shop1"
+            );
+            Map<String, String> details2 = Map.of(
+                    "category", "Категория2",
+                    "digitalWalletId", "W-2",
+                    "merchantName", "Service2"
+            );
+            Transaction t1 = transactionService.createTransaction(
+                    new BigDecimal("300.00"),
+                    TransactionType.PAYMENT_BY_CARD,
+                    firstAccount,
+                    LocalDateTime.now(),
+                    details1
+            );
+            Transaction t2 = transactionService.createTransaction(
+                    new BigDecimal("400.00"),
+                    TransactionType.PAYMENT_BY_WALLET,
+                    firstAccount,
+                    LocalDateTime.now(),
+                    details2
+            );
+            return List.of(t1, t2);
+        };
+
+        List<Transaction> created = transactionService.createTransactionList(supplier);
+        assertEquals(2, created.size());
+        assertEquals(new BigDecimal("300.00"), created.get(0).getAmount().abs());
+        assertEquals(new BigDecimal("400.00"), created.get(1).getAmount().abs());
     }
 }

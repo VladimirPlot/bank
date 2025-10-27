@@ -2,14 +2,12 @@ package gigabank.accountmanagement.service;
 
 import gigabank.accountmanagement.entity.Refund;
 
-/**
- * Сервис осуществляющий возвраты по платежам
- */
+//Сервис осуществляющий возвраты по платежам
 public class RefundService {
     private final PaymentGatewayService paymentGatewayService;
 
-    public RefundService(PaymentGatewayService paymentGatewayService) {
-        this.paymentGatewayService = paymentGatewayService;
+    public RefundService() {
+        this.paymentGatewayService = PaymentGatewayService.getInstance();
     }
 
     public void createRefund(Refund refund) {
